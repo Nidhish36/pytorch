@@ -34,6 +34,7 @@
 #include <c10/util/SmallVector.h>
 #include <c10/util/accumulate.h>
 #include <c10/util/irange.h>
+#include <c10/util/safe_numerics.h>
 #include <optional>
 
 #ifndef AT_PER_OPERATOR_HEADERS
@@ -3057,7 +3058,14 @@ Tensor slice(
   auto storage_offset = self.storage_offset() + start_val * strides[dim];
   auto len = end_val - start_val;
   sizes[dim] = (len + step - 1) / step; // round-up
-  strides[dim] *= step;
+  int64_t new_stride = 0;
+  TORCH_CHECK(
+      !c10::mul_overflows(strides[dim], step, &new_stride),
+      "slice(): stride overflow when multiplying stride ",
+      strides[dim],
+      " by step ",
+      step);
+  strides[dim] = new_stride;
 
   Tensor result;
   if (self.is_quantized()) {

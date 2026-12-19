@@ -975,6 +975,17 @@ class TestViewOps(TestCase):
         v[0, 0] = 0
         self.assertEqual(t[0, 0], v[0, 0])
 
+    def test_slice_stride_overflow(self, device):
+        # https://github.com/pytorch/pytorch/issues/207426
+        x = torch.arange(8, device=device).reshape(2, 4)
+        with self.assertRaisesRegex(RuntimeError, "stride overflow"):
+            _ = x[:: 2**62]
+
+        # Non-overflowing step should still work.
+        y = x[:: 2**61 - 1]
+        self.assertEqual(y, x[:1])
+        self.assertEqual(y.stride(), (4 * (2**61 - 1), 1))
+
     def test_basic_indexing_ellipses_view(self, device):
         t = torch.ones(5, 5, device=device)
         v = t[..., :2]
