@@ -1527,7 +1527,7 @@
   result: auto_element_wise
 
 - name: special_log_ndtr(Tensor self) -> Tensor
-  self: grad * (M_2_SQRTPI * M_SQRT2 * 0.25) * (result + self.pow(2) * 0.5).neg().exp()
+  self: grad * at::where(self < -1.0, (M_2_SQRTPI * M_SQRT2 * 0.5) / at::special_erfcx(-self.clamp_max(0.0) * (M_SQRT2 * 0.5)), (M_2_SQRTPI * M_SQRT2 * 0.25) * (result.clamp_min(-5.0) + self.clamp_min(-2.0).pow(2) * 0.5).neg().exp())
   result: auto_element_wise
 
 # [Note: Sometimes view derivatives]

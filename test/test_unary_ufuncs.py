@@ -1596,6 +1596,52 @@ class TestUnaryUfuncs(TestCase):
         t = torch.tensor([min, max, eps, tiny], dtype=dtype, device=device)
         check_equal(t)
 
+    @dtypes(torch.float32, torch.float64)
+    @expectedFailureMPS  # log_ndtr is not implemented on MPS
+    def test_special_log_ndtr_backward_negative_tail(self, device, dtype):
+        # Regression test for catastrophic cancellation in the negative tail
+        # (https://github.com/pytorch/pytorch/issues/205654).
+        if dtype == torch.float64:
+            neg_vals = [-2.0**30, -2.0**35, -1e100]
+            rtol = 1e-12
+        else:
+            neg_vals = [-1e4, -32768.0, -2.0**20]
+            rtol = 1e-5
+
+        for u in neg_vals:
+            x = torch.tensor(u, dtype=dtype, device=device, requires_grad=True)
+            out = torch.special.log_ndtr(x)
+            (grad,) = torch.autograd.grad(out, x)
+            self.assertEqual(grad.item(), -u, rtol=rtol, atol=0.0)
+
+        # Control and edge values
+        x0 = torch.tensor(0.0, dtype=dtype, device=device, requires_grad=True)
+        (g0,) = torch.autograd.grad(torch.special.log_ndtr(x0), x0)
+        self.assertEqual(g0.item(), math.sqrt(2.0 / math.pi), rtol=rtol, atol=0.0)
+
+        for v, expected in ((float("inf"), 0.0), (float("-inf"), float("inf"))):
+            xv = torch.tensor(v, dtype=dtype, device=device, requires_grad=True)
+            (gv,) = torch.autograd.grad(torch.special.log_ndtr(xv), xv)
+            self.assertEqual(gv.item(), expected)
+
+        xnan = torch.tensor(
+            float("nan"), dtype=dtype, device=device, requires_grad=True
+        )
+        (gnan,) = torch.autograd.grad(torch.special.log_ndtr(xnan), xnan)
+        self.assertTrue(math.isnan(gnan.item()))
+
+        if dtype == torch.float64:
+            pts = torch.tensor(
+                [-10.0, -2.0, -1.0, -0.5, 0.0, 0.5, 1.0, 10.0],
+                dtype=dtype,
+                device=device,
+                requires_grad=True,
+            )
+            self.assertTrue(torch.autograd.gradcheck(torch.special.log_ndtr, (pts,)))
+            self.assertTrue(
+                torch.autograd.gradgradcheck(torch.special.log_ndtr, (pts,))
+            )
+
     # TODO: allow large opinfo values to be opted-into via metadata
     @dtypes(torch.long)
     def test_abs_big_number(self, device, dtype):
